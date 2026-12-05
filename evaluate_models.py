@@ -68,6 +68,21 @@ def collate_training_inputs():
     from utils.collate_training_inputs import collate_training_inputs
     collate_training_inputs(overwrite=False)
 
+def occlusion_representations():
+    print('Occlusion representations benchmark...')
+    from utils.benchmarks.occlusion_representations import score_model, make_dataset
+    #make_dataset(overwrite=False, num_procs=num_procs)
+    for m, (model_dir, info) in enumerate(models.items()):
+        score_model(
+            model_dir=model_dir,
+            architecture=info['architecture'],
+            batch_size=64,#info['batch_size'],
+            layers=info['readout_layers'],
+            m=m,
+            total_models=len(models),
+            overwrite=True,
+            num_procs=num_procs)
+
 def occlusion_behavioral(exps, parallel_analysis=True):
     print('Behavioral benchmarks...')
     from utils.benchmarks.occlusion_behavioral_exp1 import (
