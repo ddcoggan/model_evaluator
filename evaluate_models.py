@@ -32,21 +32,22 @@ def main():
     """ Adjust the selection and order of benchmarks to run here """
 
     #make_legends()
-    #plot_filters()
+    plot_filters()
     #collate_training_inputs()
-    jang_noise(parallel_analysis=False)
-    occlusion_behavioral(['exp1'], parallel_analysis=False)
-    #occlusion_behavioral_exp2()
+    jang_noise_behavior(parallel_analysis=True)
+    #jang_noise_fmri()
+    #occlusion_behavioral(['exp1'], parallel_analysis=False)
     imagenet()
     imagenet_occluded()
-    imagenet_noise()
-    imagenet_C()
-    pascal3d_occluded_objects()
-    coco_occluded_vehicles()
-    model_vs_human()
-    imagenet_cutmix()
-    #cocoa_cls()  # change image paths in annotations
+    #imagenet_noise()
+    #imagenet_C()
+    #pascal3d_occluded_objects()
+    #coco_occluded_vehicles()
+    #model_vs_human()
+    #imagenet_cutmix()
     texture_versus_shape_bias()
+
+    #cocoa_cls()  # change image paths in annotations
     #coco_instaorder_cls()
     #occlusion_fmri()
     #brainscore()
@@ -172,11 +173,11 @@ def occlusion_behavioral(exps, parallel_analysis=True):
     compare_models_pixel(overwrite=False)
     """
 
-def jang_noise(parallel_analysis=True):
-    print('Jang-Noise benchmark...')
-    from utils.benchmarks.jang_noise import (
+def jang_noise_behavior(parallel_analysis=True):
+    print('Jang-Noise behavioral benchmark...')
+    from utils.benchmarks.jang_noise_behavior import (
         make_dataset, get_responses, analyse_performance)
-    make_dataset(overwrite=False, num_procs=num_procs)
+    #make_dataset(overwrite=False, num_procs=num_procs)
     kwargs_list = []  # for parallel analysis
     for m, (model_dir, info) in enumerate(models.items()):
         architecture = info['architecture']
@@ -205,6 +206,40 @@ def jang_noise(parallel_analysis=True):
         Parallel(n_jobs=num_procs)(
             delayed(analyse_performance)(**kwargs) for kwargs in kwargs_list)
 
+def jang_noise_fmri(parallel_analysis=True):
+    print('Jang-Noise fMRI benchmark...')
+    from utils.benchmarks.jang_noise_fmri import (
+        make_dataset)#, get_responses, analyse_performance)
+    make_dataset(overwrite=False, num_procs=num_procs)
+    """
+    kwargs_list = []  # for parallel analysis
+    for m, (model_dir, info) in enumerate(models.items()):
+        architecture = info['architecture']
+        readout_layers = [i for i in info['readout_layers'] if i != 'output']
+        for layer in readout_layers:
+            kwargs = dict(
+                model_dir=model_dir,
+                architecture=architecture,
+                batch_size=48,#info['batch_size'],
+                m=m,
+                total_models=len(models),
+                layers=[layer],
+                overwrite=False,
+                num_procs=num_procs,
+            )
+            kwargs['overwrite'] = get_responses(**kwargs)
+            kwargs_performance = {**kwargs, **dict(remake_plots=False)}
+            for k in ['batch_size', 'architecture', 'num_procs']:
+                del kwargs_performance[k]
+            kwargs_performance['overwrite'] = False  # force analysis
+            if parallel_analysis:
+                kwargs_list.append(kwargs_performance)
+            else:
+                kwargs['overwrite'] = analyse_performance(**kwargs_performance)
+    if parallel_analysis:
+        Parallel(n_jobs=num_procs)(
+            delayed(analyse_performance)(**kwargs) for kwargs in kwargs_list)
+"""
 def imagenet():
     print('ImageNet benchmark...')
     from utils.benchmarks.imagenet import score_model

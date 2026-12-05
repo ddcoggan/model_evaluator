@@ -1,9 +1,19 @@
 # Created by David Coggan on 2023 07 10
 from datetime import datetime
+import os.path as op
+import socket
 
-MODEL_BASE = '/home/david/data/models'
+machine = socket.gethostname()
+if machine == 'madbunts':
+    MODEL_BASE = '/home/david/data/models'
+    ZOO_DIR = '/home/david/PycharmProjects/model_trainer'
+    REPO_DIR = '/home/david/data/repos'
+else:
+    MODEL_BASE = op.expanduser('~/david/models')
+    ZOO_DIR = op.expanduser('~/david/model_trainer')
+    REPO_DIR = op.expanduser('~/david/repos')
 BENCHMARK_DIR = 'benchmarking'
-ZOO_DIR = '/home/david/PycharmProjects/model_trainer'
+
 
 def now():
     return datetime.now().strftime("%y/%m/%d %H:%M:%S")

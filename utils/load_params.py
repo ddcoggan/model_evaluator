@@ -2,6 +2,11 @@ import torch
 
 def load_params(params, dst_object, object_type, modules='all'):
 
+	""" This function allows weights to be loaded flexibly, without requiring exact matches between source and
+	destination formatting. For instance, it can identify model weights in a file under multiple naming conventions,
+	like 'model' or 'state_dict'. It is also useful when loading weights for a specific subset of modules, e.g.,
+	when retraining a decoding head for a new task, but keeping the same backbone. """
+
 	# if the path to params is submitted (rather than params themselves), load params
 	if type(params) == str:
 		params = torch.load(params, weights_only=False,
@@ -45,12 +50,25 @@ def load_params(params, dst_object, object_type, modules='all'):
 		try:
 			dst_object.load_state_dict(src_params)
 		except:
-		#if set(dst_keys) != set(src_keys):
+
+			# keep original weights for any missing dst keys
 			for dst_key in dst_keys:
 				if dst_key not in src_keys:
 					UserWarning(f'no weights for layer {dst_key} found in '
 								f'params file, original weights will be kept')
 					src_params[dst_key] = dst_object.state_dict()[dst_key]
+
+			# ignore any src keys not in dst keys
+			src_ignored = []
+			for src_key in src_keys:
+				if src_key not in dst_keys:
+					UserWarning('no destination for layer {src_key} found in model, skipping these layers')
+					src_ignored.append(src_key)
+			for src_key in src_ignored:
+				del src_params[src_key]
+
+			# to ensure that the weights actually correspond to the model, assert weights were found for 50%+ of layers
+			assert len(src_params) > len(dst_keys) * 0.5
 			dst_object.load_state_dict(src_params)
 
 	# load subset of params e.g. for transfer learning or partially 

@@ -10,7 +10,7 @@ def export_legend(legend, filename="legend.pdf"):
 
 
 def make_legend(outpath, labels, markers=None, colors=None,
-				markeredgecolors=None, linestyles=None):
+				markeredgecolors=None, linestyles=None, title=None):
 
 	# put properties into dict with defaults
 	p = {
@@ -32,7 +32,7 @@ def make_legend(outpath, labels, markers=None, colors=None,
 	handles = [
 		plt.plot([], [], marker=m, c=c, mec=mec, ls=ls)[0] for
 		m, c, mec, ls in zip(p['m'], p['c'], p['mec'], p['ls'])]
-	legend = plt.legend(handles, labels, loc=3)
+	legend = plt.legend(handles, labels, loc=3, title=title)
 	export_legend(legend, filename=outpath)
 	plt.close()
 

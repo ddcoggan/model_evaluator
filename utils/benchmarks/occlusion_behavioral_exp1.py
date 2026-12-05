@@ -9,41 +9,32 @@ import glob
 import sys
 import numpy as np
 import matplotlib
+TAB20 = matplotlib.cm.tab20.colors
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
-from matplotlib import colormaps
 from scipy import stats
 from scipy import special
 import pickle as pkl
 import pandas as pd
 from scipy.optimize import curve_fit
-import math
-import time
-from types import SimpleNamespace
 from sklearn.decomposition import PCA
 from sklearn.ensemble import BaggingClassifier
 from sklearn.multiclass import OneVsRestClassifier
 from sklearn.svm import SVC
 from itertools import product as itp
-from datetime import datetime
 from tqdm import tqdm
-from joblib import Parallel, delayed
-import warnings
 import gc
 import torchvision
 import torchvision.transforms.v2 as transforms
 from torchvision.utils import save_image
 from torch import float32
 from utils import insert_cycle, now, MODEL_BASE
-from utils.model_specification import models
 from utils.get_trained_model import get_trained_model
 from utils.image_processing import tile
 from utils.get_activations import get_activations
 from utils.math_functions import sigmoid
-from utils.plot_utils import custom_defaults
+from utils.plot_utils import custom_defaults, make_legend
 plt.rcParams.update(custom_defaults)
-sys.path.append(op.expanduser('~/data/projects/p022_occlusion'))
-from in_vivo.behavioral.exp1.analysis import CFG as EXP1
+
 
 np.random.seed(42)
 
@@ -51,14 +42,27 @@ METRICS = ['accuracy', 'true_class_prob', 'entropy']  # always available
 METRICS_ALL = METRICS + ['reconstruction_loss']  # sometimes available
 OBJ_VARIABLES = ['object_animacy', 'object_class']
 OBJ_ANIMACIES = ['animate', 'inanimate']
-OBJ_CLASSES = EXP1.object_classes
-OBJ_CLS_IDCS = EXP1.class_idxs
-OBJ_CLS_DIRS = EXP1.synsets
+OBJ_CLASSES = ['bear', 'bison', 'elephant', 'hare',
+               'jeep', 'lamp', 'car', 'teapot']
+OBJ_CLS_IDCS = [294, 347, 386, 331, 609, 846, 817, 849]
+OBJ_CLS_DIRS = ['n02132136', 'n02410509', 'n02504458', 'n02326432',
+                  'n03594945', 'n04380533', 'n04285008', 'n04398044']
 OCC_VARIABLES = ['visibility', 'occluder_class', 'occluder_color']
 OCC_COLORS = ['black', 'white']
-OCC_CLASSES = EXP1.occluder_classes
-VISIBILITIES = EXP1.visibilities
+OCC_CLASSES = [
+        'barHorz04', 'barVert04', 'barObl04',
+        'crossBarCardinal', 'crossBarOblique', 'mudSplash', 'polkadot',
+        'polkasquare', 'naturalUntexturedCropped2']
+OCC_LABELS = [
+    'bars (H)', 'bars (V)', 'bars (O)',
+    'crossbars (C)', 'crossbars (O)', 'mud splash', 'polkadot',
+    'polkasquare', 'natural']
+OCC_COL_LABELS = [', '.join([o, c]) for o, c in itp(OCC_LABELS, OCC_COLORS)]
+VISIBILITIES = [.1, .2, .4, .6, .8]
+PLOT_COLORS = [TAB20[i] for i in [
+        0, 1, 2, 3, 6, 7, 16, 17, 10, 11, 18, 19, 8, 9, 12, 13, 4, 5]]
 RES_DIR = 'benchmarking/occlusion_behavioral'
+
 
 def get_transform(architecture, model_dir):
 
@@ -149,8 +153,7 @@ def train_svc(model_dir, architecture, batch_size, layer, m='?',
 
     dataset_dir = op.expanduser(f'~/Datasets/ILSVRC2012')
 
-    transfer_dir = op.join(MODEL_BASE, model_dir, RES_DIR,
-                           'transfer_learning')
+    transfer_dir = op.join(MODEL_BASE, model_dir, RES_DIR, 'transfer_learning')
     os.makedirs(transfer_dir, exist_ok=True)
 
     # check if old format of svc file exists, where all layers are combined
@@ -592,15 +595,15 @@ def condwise_robustness_plot_array(df, metric, outpath, ylabel,
     fig, axes = plt.subplots(
         3, 3, figsize=(3.5, 3.5), sharex=True, sharey=True)
 
-    xvals = EXP1.visibilities
+    xvals = VISIBILITIES
     perf_unocc = df[df.visibility == 1][metric].mean()
 
-    for o, occluder_class in enumerate(EXP1.occluder_classes):
+    for o, occluder_class in enumerate(OCC_CLASSES):
         ax = axes.flatten()[o]
 
-        for c, occluder_color in enumerate(EXP1.occluder_colors):
-            face_color = EXP1.plot_colors[o * 2 + c]
-            edge_color = EXP1.plot_colors[o * 2 + c]
+        for c, occluder_color in enumerate(OCC_COLORS):
+            face_color = PLOT_COLORS[o * 2 + c]
+            edge_color = PLOT_COLORS[o * 2 + c]
 
             # plot curve function underneath
             if df_curves is not None:
@@ -629,7 +632,7 @@ def condwise_robustness_plot_array(df, metric, outpath, ylabel,
                    edgecolor='k', zorder=3, clip_on=False)
 
         # format plot
-        #ax.set_title(EXP1.occluder_labels[o], size=7)
+        #ax.set_title(OCC_LABELS[o], size=7)
         ax.set_xticks((0, 1))
         ax.set_xlim((0, 1))
         ax.set_yticks(yticks)
@@ -650,9 +653,9 @@ def condwise_robustness_plot_array(df, metric, outpath, ylabel,
     if legend_path:
         make_legend(
             outpath=legend_path,
-            labels=['unoccluded'] + EXP1.occ_col_labels,
+            labels=['unoccluded'] + OCC_COL_LABELS,
             markers='o',
-            colors=['w'] + EXP1.plot_colors,
+            colors=['w'] + PLOT_COLORS,
             markeredgecolors=None,
             linestyles='None')
 
@@ -1089,7 +1092,7 @@ def plot_performance(model_dir):
         layer, cycle, metric = info
         outpath = (
             f'{plot_dir}/cyc{cycle:02}_{layer}_{metric}_human-likeness.svg')
-        colors = EXP1.plot_colors
+        colors = PLOT_COLORS
         metric_human = 'accuracy'
         rob_h = robustness_h.rename(columns={metric_human: f'human_value'})
         rob_m = robustness_m.rename(columns={'value': f'model_value'})

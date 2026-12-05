@@ -8,7 +8,8 @@ from .. import MODEL_BASE
 model_sets = [
     #'public_models',
     #'brainscore_models',
-    'occlusion_rare',
+    #'occlusion_rare',
+    'grant_application'
 ]
 
 # create dict with each unique model instance

@@ -45,137 +45,88 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 
 np.random.seed(42)
 
-DATASET_BASE = op.expanduser('~/Datasets/Jang-Noise/behavioral')
-NOISE_TYPES = ['gaussian', 'fourier']
-SSNRS = np.arange(0.05, 1.01, 0.05)
-
-
-#ROIS = ['V1', 'V2', 'V3', 'V4', 'LOC', 'FFA', 'PPA', 'EVC', 'HVC']
-RES_DIR = 'benchmarking/noise_behavioral'
-RAW_TRIALS = pd.read_parquet(f'{DATASET_BASE}/human/trials_fig2.parquet')
-OBJ_CLASSES = sorted(list(set([i.split('/')[1] for i in RAW_TRIALS.image_path.unique()])))
-IMAGENET_DIR = '/home/david/Datasets/ILSVRC2012/val'
-IMAGENET_LABELS = pd.read_csv(f'{op.dirname(IMAGENET_DIR)}/labels.csv')
-SYNSETS = [IMAGENET_LABELS[IMAGENET_LABELS.label == i].directory.item() for i in OBJ_CLASSES]
-OBJ_CLS_IDCS = [IMAGENET_LABELS[IMAGENET_LABELS.label == i].index.item() for i in OBJ_CLASSES]
-CAT_TO_SYN = lambda i: SYNSETS[OBJ_CLASSES.index(i)]
-CAT_TO_IDX = lambda i: OBJ_CLS_IDCS[OBJ_CLASSES.index(i)]
-METRICS = ['accuracy', 'true_class_prob']  # always available
-METRICS_ALL = METRICS
-
+DATASET_BASE = op.expanduser('~/Datasets/Jang-Noise/fmri')
+ROIS = ['V1', 'V2', 'V3', 'V4', 'LOC', 'FFA', 'PPA', 'EVC', 'HVC']
+NOISE_TYPES = ['clear', 'fourier', 'gaussian']
+IMAGE_ORDER = [
+    'brown bear, bruin, Ursus arctos/ILSVRC2012_val_00020362.JPEG'
+    'brown bear, bruin, Ursus arctos/ILSVRC2012_val_00031645.JPEG'
+    'bison/ILSVRC2012_val_00035245.JPEG'
+    'bison/ILSVRC2012_val_00048511.JPEG'
+    'African elephant, Loxodonta africana/ILSVRC2012_val_00001177.JPEG'
+    'African elephant, Loxodonta africana/ILSVRC2012_val_00030840.JPEG'
+    'hare/ILSVRC2012_val_00004064.JPEG'
+    'hare/ILSVRC2012_val_00025005.JPEG'
+    'jeep, landrover/ILSVRC2012_val_00029922.JPEG'
+    'jeep, landrover/ILSVRC2012_val_00036304.JPEG'
+    'sports car, sport car/ILSVRC2012_val_00001247.JPEG'
+    'sports car, sport car/ILSVRC2012_val_00006285.JPEG'
+    'table lamp/ILSVRC2012_val_00001055.JPEG'
+    'table lamp/ILSVRC2012_val_00017818.JPEG'
+    'teapot/ILSVRC2012_val_00033663.JPEG'
+    'teapot/ILSVRC2012_val_00035011.JPEG'
+]
+OBJ_CLASSES = list(set([i.split('/')[0] for i in IMAGE_ORDER]))
+RES_DIR = 'benchmarking/noise_fmri'
 
 def make_dataset(overwrite=False, num_procs=1):
 
-    """ This dataset contains several benchmarks across behavioral and neural domains from the Jang and Tong 2021 PLOS
-    Comp. Bio. paper. It is different to the ImageNet-Noise dataset in several ways, such as using a 16-AFC task and
-    grayscale rather than color images.
-
-    Behavioral benchmarks
-    The underlying DNN inputs are the same for both benchmarks. They need to be evaluated on 800 object images applied
-    with Fourier or Gaussian noise at 20 different SSNRs.
-
-    1. In the first experiment, humans classified individual images at different levels of Fourier or Gaussian noise.
-    In the corresponding benchmark, DNN accuracies are averaged within each noise type and SSNR, then two SSNR-accuracy
-    curves are fit. These are compared with corresponding curves calculated for each subject based on the 50% accuracy
-    threshold. This is a robustness comparison in that indiviudal thresholds are compared between humans and DNNs.
-
-    2. In the second experiment, human participants observed a video of each unique object gradually emerging from a
-    Gaussian noise pattern, then responded when they were confident they could identify the object. In the
-    corresponding benchmark, DNN accuracies are fitted with an SSNR-accuracy curve for each unique object image, then
-    90% accuracy thresholds are calculated. These trial-level SSNRs are then correlated with the SSNRs at which humans
-    responded, which is a finer-grained measure of whether humans and DNNs found the same images to be more or less
-    difficult to recognize.
-
+    """ This dataset contains the fMRI human-alignment benchmark from the Jang and Tong 2021 PLOS Comp. Bio. paper.
     """
 
     """ noise ceiling for fMRI responses """
-    rsms = np.load(f'{op.dirname(DATASET_BASE)}/fmri/human_RSMs.npy')
+    nc_path = f'{DATASET_BASE}/noise_ceiling.csv'
+    if not op.isfile(nc_path):
 
-    # remove diagonal for last two dimensions
-    off_diag_mask_flat = np.array(1 - np.eye(48).flatten(), dtype=bool)
-    ROIS = ['V1', 'V2', 'V3', 'V4', 'LOC', 'FFA', 'PPA', 'EVC', 'HVC']
-    nc = pd.DataFrame()
-    for r, roi in enumerate(ROIS):
-        uppers, lowers = [], []
-        for s in range(rsms.shape[0]):
-            ind_rsm = rsms[s, r].flatten()[off_diag_mask_flat]
+        rsms = np.load(f'{DATASET_BASE}/human_RSMs.npy')
 
-            # lower bound: individual vs remaining group
-            rem_grp_rsm = np.delete(rsms[:, r], s, 0).mean(0).flatten()[off_diag_mask_flat]
-            lowers.append(np.corrcoef(ind_rsm, rem_grp_rsm)[0, 1])
-
-            # upper bound: individual vs entire group
-            grp_rsm = rsms[:, r].mean(0).flatten()[off_diag_mask_flat]
-            uppers.append(np.corrcoef(ind_rsm, grp_rsm)[0, 1])
-
-        nc = pd.concat([nc, pd.DataFrame({
-            'ROI': [roi],
-            'lower': [np.mean(lowers)],
-            'upper': [np.mean(uppers)]
-        })])
-    nc.to_csv(f'{op.dirname(DATASET_BASE)}/fmri/noise_ceiling.csv', index=False)
-
-
-
-
-
-
-    """ noise_ceiling for fig 5 """
-    if not op.isfile(f'{DATASET_BASE}/human/noise_ceiling_fig5.csv') or overwrite:
-        trials = pd.read_parquet(f'{DATASET_BASE}/human/trials_fig5.parquet')
+        # remove diagonal for last two dimensions
+        off_diag_mask_flat = np.array(1 - np.eye(48).flatten(), dtype=bool)
+        ROIS = ['V1', 'V2', 'V3', 'V4', 'LOC', 'FFA', 'PPA', 'EVC', 'HVC']
         nc = pd.DataFrame()
-        for subject in trials.subject_id.unique():
+        for r, roi in enumerate(ROIS):
+            uppers, lowers = [], []
+            for s in range(rsms.shape[0]):
+                ind_rsm = rsms[s, r].flatten()[off_diag_mask_flat]
 
-            # get accurate trials for this noise type
-            df_noise = trials[trials.accuracy == 1]
+                # lower bound: individual vs remaining group
+                rem_grp_rsm = np.delete(rsms[:, r], s, 0).mean(0).flatten()[off_diag_mask_flat]
+                lowers.append(np.corrcoef(ind_rsm, rem_grp_rsm)[0, 1])
 
-            # exclude trials where too few subjects responded correctly
-            df_noise = (df_noise
-                #.groupby('trial_id', dropna=False)
-                #.filter(lambda g: len(g) >= 9)
-                .sort_values('trial_id'))
+                # upper bound: individual vs entire group
+                grp_rsm = rsms[:, r].mean(0).flatten()[off_diag_mask_flat]
+                uppers.append(np.corrcoef(ind_rsm, grp_rsm)[0, 1])
 
-            # subject data
-            subject_trials = df_noise[df_noise.subject_id == subject]
-
-            # lower bound: individual vs remaining group
-            rem_group_trials = (df_noise
-                [df_noise.subject_id != subject]
-                .groupby('trial_id', observed=True)
-                .agg({'ssnr': 'mean'})
-                .reset_index())
-            ind_v_rem_group = subject_trials.merge(rem_group_trials, on='trial_id', suffixes=('_ind', '_group'))
-            lwr = np.corrcoef(ind_v_rem_group.ssnr_ind, ind_v_rem_group.ssnr_group)[0, 1]
-
-            # upper bound: individual vs entire group
-            group_trials = (df_noise
-                .groupby('trial_id', observed=True)
-                .agg({'ssnr': 'mean'})
-                .reset_index())
-            ind_v_group = subject_trials.merge(group_trials, on='trial_id', suffixes=('_ind', '_group'))
-            upr = np.corrcoef(ind_v_group.ssnr_ind, ind_v_group.ssnr_group)[0, 1]
-
-            # add to dataframe and save out
             nc = pd.concat([nc, pd.DataFrame({
-                'subject_id': [subject],
-                'lower': [lwr],
-                'upper': [upr]
+                'ROI': [roi],
+                'lower': [np.mean(lowers)],
+                'upper': [np.mean(uppers)]
             })])
-        nc.to_csv(f'{DATASET_BASE}/human/noise_ceiling_fig5.csv', index=False)
+        nc.to_csv(nc_path, index=False)
 
-
-    transform = transforms.Compose([
-        transforms.ToImage(),
-        transforms.ToDtype(float32, scale=True),
-        transforms.Resize(224),
-        transforms.CenterCrop(224),
-        transforms.Grayscale(num_output_channels=3),
-    ])
+    """ make test images """
 
     # get clear images from imagenet, apply cropping / greyscale, save out
-    image_paths = sorted(list(RAW_TRIALS.image_path.unique()))
+    out_dir = f'{DATASET_BASE}/stimuli/all_ordered'
+    if len(glob.glob(f'{out_dir}/*.png')) < 48:
 
-    clear_dir = f'{DATASET_BASE}/objects'
+        transform = transforms.Compose([
+            transforms.ToImage(),
+            transforms.ToDtype(float32, scale=True),
+            transforms.Resize(224),
+            transforms.CenterCrop(224),
+            transforms.Grayscale(num_output_channels=3),
+        ])
+
+        for i, image in enumerate(IMAGE_ORDER):
+
+            object_path = f'{DATASET_BASE}/stimuli/orig/{image}'
+            object_img = transform(Image.open(object_path))
+            object_
+
+            # clear image
+            save_image(object_img, f'{out_dir}/{i:02}_)
+    clear_dir = f'{DATASET_BHVR}/objects'
     for image_path in image_paths:
         image_path = image_path.replace('JPEG', 'jpg')
         category = image_path.split('/')[1]
@@ -186,8 +137,7 @@ def make_dataset(overwrite=False, num_procs=1):
             print(image_path)
             os.makedirs(out_subdir, exist_ok=True)
             object_path = op.join(IMAGENET_DIR, CAT_TO_SYN(category), op.basename(image_path))
-            object_img = transform(Image.open(object_path))
-            save_image(object_img, out_path)
+
     image_paths = sorted(glob.glob(f'{clear_dir}/*/*.png'))
     assert len(image_paths) == 800
 
@@ -247,7 +197,7 @@ def make_dataset(overwrite=False, num_procs=1):
         noise = torch.stack([noise] * 3, 0)
 
         # apply noise at each ssnr and save out
-        out_subdir = op.join(DATASET_BASE, noise_type, category)
+        out_subdir = op.join(DATASET_BHVR, noise_type, category)
         os.makedirs(out_subdir, exist_ok=True)
         for ssnr in SSNRS[::-1]:
             noisy_img = _apply_noise(object_img, noise, ssnr)
@@ -258,76 +208,7 @@ def make_dataset(overwrite=False, num_procs=1):
     Parallel(n_jobs=num_procs)(
         delayed(_make_dataset)(n, s) for n, s in itp(NOISE_TYPES, image_paths)
     )
-
-    # make empty trials df
-    if not op.isfile(f'{DATASET_BASE}/trials.parquet') or overwrite:
-        trials = pd.DataFrame()
-        image_paths = list_images()
-        object_ids = list(set([op.basename(i).split('_SSNR')[0] for i in image_paths]))
-        for i, image_path in enumerate(image_paths):
-            noise_type, obj_class, img_basename = image_path.split('/')[-3:]
-            object_id = img_basename.split('_SSNR')[0]
-            trial_id = object_ids.index(object_id)
-            ssnr = np.float16(img_basename[-8:-4])
-            trials = pd.concat([trials, pd.DataFrame({
-                'trial_id': [trial_id],
-                'image_id': [i],
-                'image_path': [image_path.split('behavioral/')[-1]],
-                'noise_type': [noise_type],
-                'object_class': [obj_class],
-                'object_synset': [CAT_TO_SYN(obj_class)],
-                'object_idx': [CAT_TO_IDX(obj_class)],
-                'ssnr': [f'{ssnr:.2f}'],
-            })])
-
-        # enforce ordering of categorical variables
-        trials.object_class = pd.Categorical(
-            trials.object_class, OBJ_CLASSES, ordered=True)
-        trials.noise_type = pd.Categorical(
-            trials.noise_type, NOISE_TYPES, ordered=True)
-        
-        trials.to_parquet(f'{DATASET_BASE}/trials.parquet')
-
-
-    # order human trials by trial_id
-    human_ordered_path = f'{DATASET_BASE}/human/trials_fig2.parquet'
-    if not op.isfile(human_ordered_path) or overwrite:
-        trials_ordered = pd.read_parquet(f'{DATASET_BASE}/trials.parquet')
-        trials_ordered = (trials_ordered
-            [trials_ordered.ssnr == "1.00"]
-            .sort_values(['noise_type', 'trial_id'], ascending=[True, True])
-            .drop(columns=['image_id', 'ssnr'])
-        )
-        human_fourier = pd.read_csv(f'{DATASET_BASE}/human/human_fourier.csv')
-        human_fourier['noise_type'] = 'fourier'
-        human_gaussian = pd.read_csv(f'{DATASET_BASE}/human/human_gaussian.csv')
-        human_gaussian['noise_type'] = 'gaussian'
-        human_trials = pd.concat([human_fourier, human_gaussian])
-        human_ordered = pd.DataFrame()
-        for _, row in trials_ordered.iterrows():
-            print(row.noise_type, row.trial_id)
-            for subject in human_trials.subject_id.unique():
-                image_id = op.basename(row.image_path).split('_SSNR')[0]
-                human_row = human_trials[
-                    (human_trials.subject_id == subject) &
-                    (human_trials.noise_type == row.noise_type) &
-                    (human_trials.image_path.str.contains(image_id))
-                ]
-                assert len(human_row) == 1, f'Expected 1 row, got {len(human_row)}'
-                new_row = pd.DataFrame({
-                    'subject_id': subject,
-                    'trial_id': row.trial_id,
-                    'image_path': row.image_path,
-                    'noise_type': row.noise_type,
-                    'object_class': row.object_class,
-                    'object_synset': row.object_synset,
-                    'object_idx': row.object_idx,
-                    'ssnr': human_row.SSNR,
-                    'accuracy': human_row.correct,
-                })
-                human_ordered = pd.concat([human_ordered, new_row])
-        human_ordered.to_parquet(human_ordered_path)
-
+    """
 
 def get_transform(architecture, model_dir):
 
@@ -352,23 +233,7 @@ def get_transform(architecture, model_dir):
     return transform
 
 
-def load_trials(model_dir=None, overwrite=False):
-
-    trials_path = op.join(MODEL_BASE, model_dir, RES_DIR, 'trials.parquet')
-    if not op.isfile(trials_path) or overwrite:
-        trials = pd.read_parquet(f'{DATASET_BASE}/trials.parquet')
-    else:
-        trials = pd.read_parquet(trials_path)
-
-    return trials
-
-
-def list_images():
-    image_data = pd.read_parquet(f'{DATASET_BASE}/trials.parquet')
-    images = [f'{DATASET_BASE}/{i}' for i in image_data.image_path]
-    return images
-
-
+'''
 @torch.no_grad()
 def get_responses(model_dir, architecture, layers, batch_size, m=0,
                   total_models=0, num_procs=1, overwrite=False):
@@ -778,4 +643,4 @@ def analyse_performance(model_dir, m=0, total_models=0, layers=('output'),
         df.rename(columns={'subject_id': 'level_1'}, inplace=True)
         scores = pd.concat([scores, df])
         scores.to_csv(scores_path, index=False)
-
+'''

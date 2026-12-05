@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import torch.nn as nn
 import math
 from pathlib import Path
-sys.path.append(op.expanduser('~/PycharmProjects'))
-from model_trainer import zoo
+from . import ZOO_DIR
+sys.path.append(ZOO_DIR)
+import zoo
 from torchvision import models
 
 def get_model(architecture, kwargs):
