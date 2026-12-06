@@ -31,20 +31,20 @@ def main():
 
     """ Adjust the selection and order of benchmarks to run here """
 
-    #make_legends()
     plot_filters()
-    #collate_training_inputs()
-    jang_noise_behavior(parallel_analysis=True)
-    #jang_noise_fmri()
-    #occlusion_behavioral(['exp1'], parallel_analysis=False)
+
+    #jang_noise_behavior(parallel_analysis=False)
+    jang_noise_fmri()
+    occlusion_representations()
+    occlusion_behavioral(['exp1'], parallel_analysis=False)
     imagenet()
     imagenet_occluded()
-    #imagenet_noise()
-    #imagenet_C()
-    #pascal3d_occluded_objects()
-    #coco_occluded_vehicles()
-    #model_vs_human()
-    #imagenet_cutmix()
+    imagenet_noise()
+    imagenet_C()
+    pascal3d_occluded_objects()
+    coco_occluded_vehicles()
+    model_vs_human()
+    imagenet_cutmix()
     texture_versus_shape_bias()
 
     #cocoa_cls()  # change image paths in annotations
@@ -52,21 +52,10 @@ def main():
     #occlusion_fmri()
     #brainscore()
 
-
-def make_legends():
-    print('Making model contrast legends...')
-    from utils.make_legends import make_legends
-    make_legends(overwrite=False)
-
 def plot_filters():
     print('Plotting convolutional filters...')
     from utils.plot_filters import plot_filters
     plot_filters(models, overwrite=False)
-
-def collate_training_inputs():
-    print('Collating training inputs...')
-    from utils.collate_training_inputs import collate_training_inputs
-    collate_training_inputs(overwrite=False)
 
 def occlusion_representations():
     print('Occlusion representations benchmark...')
@@ -84,7 +73,7 @@ def occlusion_representations():
             num_procs=num_procs)
 
 def occlusion_behavioral(exps, parallel_analysis=True):
-    print('Behavioral benchmarks...')
+    print('Occlusion behavioral benchmarks...')
     from utils.benchmarks.occlusion_behavioral_exp1 import (
         make_pca_dataset, make_svc_dataset, train_svc)
     make_svc_dataset(overwrite=False)

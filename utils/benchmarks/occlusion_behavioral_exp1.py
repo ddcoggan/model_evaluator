@@ -43,7 +43,7 @@ METRICS_ALL = METRICS + ['reconstruction_loss']  # sometimes available
 OBJ_VARIABLES = ['object_animacy', 'object_class']
 OBJ_ANIMACIES = ['animate', 'inanimate']
 OBJ_CLASSES = ['bear', 'bison', 'elephant', 'hare',
-               'jeep', 'lamp', 'car', 'teapot']
+               'jeep', 'lamp', 'sportsCar', 'teapot']
 OBJ_CLS_IDCS = [294, 347, 386, 331, 609, 846, 817, 849]
 OBJ_CLS_DIRS = ['n02132136', 'n02410509', 'n02504458', 'n02326432',
                   'n03594945', 'n04380533', 'n04285008', 'n04398044']

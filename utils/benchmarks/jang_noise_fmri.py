@@ -49,22 +49,22 @@ DATASET_BASE = op.expanduser('~/Datasets/Jang-Noise/fmri')
 ROIS = ['V1', 'V2', 'V3', 'V4', 'LOC', 'FFA', 'PPA', 'EVC', 'HVC']
 NOISE_TYPES = ['clear', 'fourier', 'gaussian']
 IMAGE_ORDER = [
-    'brown bear, bruin, Ursus arctos/ILSVRC2012_val_00020362.JPEG'
-    'brown bear, bruin, Ursus arctos/ILSVRC2012_val_00031645.JPEG'
-    'bison/ILSVRC2012_val_00035245.JPEG'
-    'bison/ILSVRC2012_val_00048511.JPEG'
-    'African elephant, Loxodonta africana/ILSVRC2012_val_00001177.JPEG'
-    'African elephant, Loxodonta africana/ILSVRC2012_val_00030840.JPEG'
-    'hare/ILSVRC2012_val_00004064.JPEG'
-    'hare/ILSVRC2012_val_00025005.JPEG'
-    'jeep, landrover/ILSVRC2012_val_00029922.JPEG'
-    'jeep, landrover/ILSVRC2012_val_00036304.JPEG'
-    'sports car, sport car/ILSVRC2012_val_00001247.JPEG'
-    'sports car, sport car/ILSVRC2012_val_00006285.JPEG'
-    'table lamp/ILSVRC2012_val_00001055.JPEG'
-    'table lamp/ILSVRC2012_val_00017818.JPEG'
-    'teapot/ILSVRC2012_val_00033663.JPEG'
-    'teapot/ILSVRC2012_val_00035011.JPEG'
+    'brown bear, bruin, Ursus arctos/ILSVRC2012_val_00020362.JPEG',
+    'brown bear, bruin, Ursus arctos/ILSVRC2012_val_00031645.JPEG',
+    'bison/ILSVRC2012_val_00035245.JPEG',
+    'bison/ILSVRC2012_val_00048511.JPEG',
+    'African elephant, Loxodonta africana/ILSVRC2012_val_00001177.JPEG',
+    'African elephant, Loxodonta africana/ILSVRC2012_val_00030840.JPEG',
+    'hare/ILSVRC2012_val_00004064.JPEG',
+    'hare/ILSVRC2012_val_00025005.JPEG',
+    'jeep, landrover/ILSVRC2012_val_00029922.JPEG',
+    'jeep, landrover/ILSVRC2012_val_00036304.JPEG',
+    'sports car, sport car/ILSVRC2012_val_00001247.JPEG',
+    'sports car, sport car/ILSVRC2012_val_00006285.JPEG',
+    'table lamp/ILSVRC2012_val_00001055.JPEG',
+    'table lamp/ILSVRC2012_val_00017818.JPEG',
+    'teapot/ILSVRC2012_val_00033663.JPEG',
+    'teapot/ILSVRC2012_val_00035011.JPEG',
 ]
 OBJ_CLASSES = list(set([i.split('/')[0] for i in IMAGE_ORDER]))
 RES_DIR = 'benchmarking/noise_fmri'
@@ -104,6 +104,7 @@ def make_dataset(overwrite=False, num_procs=1):
             })])
         nc.to_csv(nc_path, index=False)
 
+
     """ make test images """
 
     # get clear images from imagenet, apply cropping / greyscale, save out
@@ -117,38 +118,21 @@ def make_dataset(overwrite=False, num_procs=1):
             transforms.CenterCrop(224),
             transforms.Grayscale(num_output_channels=3),
         ])
+        to_pil = transforms.ToPILImage()
+        to_tensor = transforms.ToTensor()
 
+        # clear images
+        clear_images = []
         for i, image in enumerate(IMAGE_ORDER):
-
             object_path = f'{DATASET_BASE}/stimuli/orig/{image}'
             object_img = transform(Image.open(object_path))
-            object_
+            clear_images.append(object_img)
+            save_image(object_img, f'{out_dir}/{i:02}__clear__{op.basename(object_path).split(".")[0]}.png')
+        clear_image_paths = sorted(glob.glob(f'{out_dir}/*clear*.png'))
 
-            # clear image
-            save_image(object_img, f'{out_dir}/{i:02}_)
-    clear_dir = f'{DATASET_BHVR}/objects'
-    for image_path in image_paths:
-        image_path = image_path.replace('JPEG', 'jpg')
-        category = image_path.split('/')[1]
-        out_subdir = op.join(clear_dir, category)
-        basename = op.basename(image_path).split('.')[0]
-        out_path = f'{out_subdir}/{basename}.png'
-        if not op.isfile(out_path) or overwrite:
-            print(image_path)
-            os.makedirs(out_subdir, exist_ok=True)
-            object_path = op.join(IMAGENET_DIR, CAT_TO_SYN(category), op.basename(image_path))
-
-    image_paths = sorted(glob.glob(f'{clear_dir}/*/*.png'))
-    assert len(image_paths) == 800
-
-    # get Fourier amplitude spectrum of clear images
-    magnitude_path = f'{clear_dir}/magnitude.pt'
-    if op.isfile(magnitude_path) and not overwrite:
-        magnitude = torch.load(magnitude_path)
-    else:
-        dataset = CustomDataset(image_paths, transform=transform)
-        loader = DataLoader(dataset, batch_size=50, shuffle=False,
-                            num_workers=num_procs)
+        # get Fourier amplitude spectrum of clear images
+        dataset = CustomDataset(clear_image_paths, transform=transform)
+        loader = DataLoader(dataset, batch_size=50, shuffle=False, num_workers=num_procs)
         magnitudes = []
         with tqdm(loader) as tepoch:
             for images in tepoch:
@@ -158,33 +142,23 @@ def make_dataset(overwrite=False, num_procs=1):
                 magnitude_batch = torch.stack(magnitudes_batch).abs().mean(0)
                 magnitudes.append(magnitude_batch)
         magnitude = torch.stack(magnitudes).mean(0)
-        torch.save(magnitude, magnitude_path)
 
+        ssnr = 0.4
+        for i, path in enumerate(clear_image_paths):
 
-    def _apply_noise(image, noise, ssnr):
-        image, noise = image.clone(), noise.clone()
-        signal = (image - 0.5) * ssnr + 0.5
-        noise = noise * (1 - ssnr)
-        image = torch.clamp(signal + noise, 0, 1)
-        return image
+            # Gaussian noise image
+            signal = to_tensor(Image.open(path))
+            noise = torch.normal(0, 1 / 6, signal.shape[1:])
+            noise = torch.stack([noise] * 3, 0)
+            image, noise = image.clone(), noise.clone()
+            signal = (signal - 0.5) * ssnr + 0.5
+            noise = noise * (1 - ssnr)
+            image = torch.clamp(signal + noise, 0, 1)
+            save_image(image, path.replace('clear', 'gaussian').replace(f'{i:02}__', f'{i+16:02}__'))
 
-
-    def _make_dataset(noise_type, image_path):
-
-        print(noise_type, image_path)
-
-        # image properties
-        category = image_path.split('/')[-2]
-        basename = op.basename(image_path).split('.')[0]
-
-        # get clear image
-        object_img = transform(Image.open(image_path))
-
-        # make noise image
-        if noise_type == 'gaussian':
-            noise = torch.normal(0, 1 / 6, object_img.shape[1:])
-        elif noise_type == 'fourier':
-            image_fft = np.fft.fft2(object_img[0])
+            # Fourier noise image
+            signal = to_tensor(Image.open(path))
+            image_fft = np.fft.fft2(signal[0])
             image_fft_phase = np.angle(image_fft)
             # np.random.shuffle(image_fft_phase) # wrong! only does 1st dim
             np.random.shuffle(image_fft_phase.flat)  # correct way to do it
@@ -194,21 +168,15 @@ def make_dataset(overwrite=False, num_procs=1):
             noise = (noise - np.min(noise)) / (
                     np.max(noise) - np.min(noise))
             noise = torch.tensor(noise) - 0.5
-        noise = torch.stack([noise] * 3, 0)
+            noise = torch.stack([noise] * 3, 0)
+            image, noise = image.clone(), noise.clone()
+            signal = (signal - 0.5) * ssnr + 0.5
+            noise = noise * (1 - ssnr)
+            image = torch.clamp(signal + noise, 0, 1)
+            save_image(image, path.replace('clear', 'fourier').replace(f'{i:02}__', f'{i + 32:02}__'))
 
-        # apply noise at each ssnr and save out
-        out_subdir = op.join(DATASET_BHVR, noise_type, category)
-        os.makedirs(out_subdir, exist_ok=True)
-        for ssnr in SSNRS[::-1]:
-            noisy_img = _apply_noise(object_img, noise, ssnr)
-            out_path = f'{out_subdir}/{basename}_SSNR-{ssnr:.2f}.png'
-            if not op.isfile(out_path) or overwrite:
-                save_image(noisy_img, out_path)
 
-    Parallel(n_jobs=num_procs)(
-        delayed(_make_dataset)(n, s) for n, s in itp(NOISE_TYPES, image_paths)
-    )
-    """
+'''
 
 def get_transform(architecture, model_dir):
 
@@ -233,7 +201,7 @@ def get_transform(architecture, model_dir):
     return transform
 
 
-'''
+
 @torch.no_grad()
 def get_responses(model_dir, architecture, layers, batch_size, m=0,
                   total_models=0, num_procs=1, overwrite=False):

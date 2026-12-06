@@ -9,7 +9,8 @@ model_sets = [
     #'public_models',
     #'brainscore_models',
     #'occlusion_rare',
-    'grant_application'
+    #'grant_application'
+    'occlusion_simclr_class'
 ]
 
 # create dict with each unique model instance

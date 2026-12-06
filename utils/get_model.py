@@ -7,7 +7,7 @@ import torch.nn as nn
 import math
 from pathlib import Path
 from . import ZOO_DIR
-sys.path.append(ZOO_DIR)
+sys.path.insert(0, ZOO_DIR)
 import zoo
 from torchvision import models
 
