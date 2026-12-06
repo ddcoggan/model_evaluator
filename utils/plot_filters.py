@@ -7,7 +7,6 @@ import os.path as op
 import glob
 import sys
 import torch
-from .get_trained_model import get_trained_model
 from .plot_conv_filters import plot_conv_filters
 from . import MODEL_BASE
 
@@ -47,7 +46,7 @@ def plot_filters(all_models, overwrite=False):
 if __name__ == "__main__":
 
     import time
-    from .model_specification import all_models
+    from model_specification import all_models
     sys.path.append(op.expanduser('~/david/master_scripts/misc'))
     from seconds_to_text import seconds_to_text
 

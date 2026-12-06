@@ -3,14 +3,11 @@ controller script for running the evaluation pipeline
 """
 
 import os
-import os.path as op
-import glob
 import time
 import datetime
 from joblib import Parallel, delayed
 
-from utils.benchmarks.occlusion_behavioral_exp1 import analyse_performance
-from utils.model_specification import all_models
+from model_specification import all_models
 
 # hardware
 num_procs = 8
@@ -31,7 +28,7 @@ def main():
 
     """ Adjust the selection and order of benchmarks to run here """
 
-    plot_filters()
+    #plot_filters()
 
     #jang_noise_behavior(parallel_analysis=False)
     jang_noise_fmri()
@@ -59,7 +56,7 @@ def plot_filters():
 
 def occlusion_representations():
     print('Occlusion representations benchmark...')
-    from utils.benchmarks.occlusion_representations import score_model, make_dataset
+    from benchmarks.occlusion_representations import score_model
     #make_dataset(overwrite=False, num_procs=num_procs)
     for m, (model_dir, info) in enumerate(models.items()):
         score_model(
@@ -74,7 +71,7 @@ def occlusion_representations():
 
 def occlusion_behavioral(exps, parallel_analysis=True):
     print('Occlusion behavioral benchmarks...')
-    from utils.benchmarks.occlusion_behavioral_exp1 import (
+    from benchmarks.occlusion_behavioral_exp1 import (
         make_pca_dataset, make_svc_dataset, train_svc)
     make_svc_dataset(overwrite=False)
     make_pca_dataset(overwrite=False)
@@ -99,7 +96,7 @@ def occlusion_behavioral(exps, parallel_analysis=True):
 
     # Experiment 1
     if 'exp1' in exps:
-        from utils.benchmarks.occlusion_behavioral_exp1 import (
+        from benchmarks.occlusion_behavioral_exp1 import (
             get_responses, analyse_performance)
         parallel_analysis = False
         kwargs_list = []  # for parallel analysis
@@ -134,7 +131,7 @@ def occlusion_behavioral(exps, parallel_analysis=True):
 
     # Experiment 2
     if 'exp2' in exps:
-        from utils.benchmarks.occlusion_behavioral_exp2 import (
+        from benchmarks.occlusion_behavioral_exp2 import (
             get_responses, analyse_performance)
         kwargs_list = []  # for parallel analysis
         for m, (model_dir, info) in enumerate(models.items()):
@@ -179,8 +176,8 @@ def occlusion_behavioral(exps, parallel_analysis=True):
 
 def jang_noise_behavior(parallel_analysis=True):
     print('Jang-Noise behavioral benchmark...')
-    from utils.benchmarks.jang_noise_behavior import (
-        make_dataset, get_responses, analyse_performance)
+    from benchmarks.jang_noise_behavior import (
+        get_responses, analyse_performance)
     #make_dataset(overwrite=False, num_procs=num_procs)
     kwargs_list = []  # for parallel analysis
     for m, (model_dir, info) in enumerate(models.items()):
@@ -210,43 +207,25 @@ def jang_noise_behavior(parallel_analysis=True):
         Parallel(n_jobs=num_procs)(
             delayed(analyse_performance)(**kwargs) for kwargs in kwargs_list)
 
-def jang_noise_fmri(parallel_analysis=True):
+def jang_noise_fmri():
     print('Jang-Noise fMRI benchmark...')
-    from utils.benchmarks.jang_noise_fmri import (
-        make_dataset)#, get_responses, analyse_performance)
-    make_dataset(overwrite=False, num_procs=num_procs)
-    """
-    kwargs_list = []  # for parallel analysis
+    from benchmarks.jang_noise_fmri import score_model
+    #make_dataset(overwrite=False, num_procs=num_procs)
     for m, (model_dir, info) in enumerate(models.items()):
-        architecture = info['architecture']
-        readout_layers = [i for i in info['readout_layers'] if i != 'output']
-        for layer in readout_layers:
-            kwargs = dict(
-                model_dir=model_dir,
-                architecture=architecture,
-                batch_size=48,#info['batch_size'],
-                m=m,
-                total_models=len(models),
-                layers=[layer],
-                overwrite=False,
-                num_procs=num_procs,
-            )
-            kwargs['overwrite'] = get_responses(**kwargs)
-            kwargs_performance = {**kwargs, **dict(remake_plots=False)}
-            for k in ['batch_size', 'architecture', 'num_procs']:
-                del kwargs_performance[k]
-            kwargs_performance['overwrite'] = False  # force analysis
-            if parallel_analysis:
-                kwargs_list.append(kwargs_performance)
-            else:
-                kwargs['overwrite'] = analyse_performance(**kwargs_performance)
-    if parallel_analysis:
-        Parallel(n_jobs=num_procs)(
-            delayed(analyse_performance)(**kwargs) for kwargs in kwargs_list)
-"""
+        score_model(
+            model_dir=model_dir,
+            architecture=info['architecture'],
+            batch_size=48,  # all images in one batch
+            roi_layers=info['roi_layers'],
+            layers=info['readout_layers'],  # used if roi_layers is empty
+            m=m,
+            total_models=len(models),
+            overwrite=True,
+            num_procs=num_procs)
+
 def imagenet():
     print('ImageNet benchmark...')
-    from utils.benchmarks.imagenet import score_model
+    from benchmarks.imagenet import score_model
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         architecture = info['architecture']
         score_model(
@@ -260,7 +239,7 @@ def imagenet():
 
 def imagenet_occluded():
     print('ImageNet-Occluded benchmark...')
-    from utils.benchmarks.imagenet_occluded import score_model, make_dataset
+    from benchmarks.imagenet_occluded import score_model
     #make_dataset(overwrite=False, num_procs=num_procs)
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         score_model(
@@ -274,7 +253,7 @@ def imagenet_occluded():
 
 def pascal3d_occluded_objects():
     print('PASCAL3D+ Occluded Objects benchmark...')
-    from utils.benchmarks.pascal3d_occluded_objects import score_model
+    from benchmarks.pascal3d_occluded_objects import score_model
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         score_model(
             model_dir=model_dir,
@@ -287,7 +266,7 @@ def pascal3d_occluded_objects():
 
 def coco_instaorder_cls():
     print('COCO Instaorder benchmark...')
-    from utils.benchmarks.coco_instaorder_cls import (
+    from benchmarks.coco_instaorder_cls import (
         make_coco_instaorder_cls_dataset, score_model)
     make_coco_instaorder_cls_dataset(num_procs=num_procs)
     for m, (model_dir, info) in enumerate(supervised_models.items()):
@@ -302,7 +281,7 @@ def coco_instaorder_cls():
 
 def model_vs_human():
     print('Model-vs-Human benchmark...')
-    from utils.benchmarks.model_vs_human import score_model
+    from benchmarks.model_vs_human import score_model
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         score_model(
             model_dir=model_dir,
@@ -316,8 +295,8 @@ def model_vs_human():
 
 def cocoa_cls():
     print('COCOA cls benchmark...')
-    from utils.benchmarks.cocoa_cls import (
-        make_cocoa_cls_dataset, score_model)
+    from benchmarks.cocoa_cls import (
+        score_model)
     #make_cocoa_cls_dataset()
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         score_model(
@@ -331,7 +310,7 @@ def cocoa_cls():
 
 def coco_occluded_vehicles():
     print('COCO Occluded Vehicles benchmark...')
-    from utils.benchmarks.coco_occluded_vehicles import score_model
+    from benchmarks.coco_occluded_vehicles import score_model
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         score_model(
             model_dir=model_dir,
@@ -344,7 +323,7 @@ def coco_occluded_vehicles():
 
 def texture_versus_shape_bias():
     print('Texture versus shape bias benchmark...')
-    from utils.benchmarks.texture_versus_shape_bias import score_model
+    from benchmarks.texture_versus_shape_bias import score_model
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         score_model(
             model_dir=model_dir,
@@ -357,7 +336,7 @@ def texture_versus_shape_bias():
 
 def imagenet_noise():
     print('ImageNet-Noise benchmark...')
-    from utils.benchmarks.imagenet_noise import (
+    from benchmarks.imagenet_noise import (
         score_model)
     #make_imagenet_noise_dataset(overwrite=False, num_procs=num_procs)
     for m, (model_dir, info) in enumerate(supervised_models.items()):
@@ -372,7 +351,7 @@ def imagenet_noise():
 
 def imagenet_C():
     print('ImageNet-C benchmark...')
-    from utils.benchmarks.imagenet_C import score_model
+    from benchmarks.imagenet_C import score_model
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         architecture = info['architecture']
         score_model(
@@ -386,7 +365,7 @@ def imagenet_C():
 
 def imagenet_cutmix():
     print('ImageNet-CutMix benchmark...')
-    from utils.benchmarks.imagenet_cutmix import score_model
+    from benchmarks.imagenet_cutmix import score_model
     for m, (model_dir, info) in enumerate(supervised_models.items()):
         score_model(
             model_dir=model_dir,
@@ -410,11 +389,13 @@ for m, model_dir in enumerate(model_dirs):
         generate_reconstructions(model_dir, overwrite)
     else:
         overwrite = get_model_responses(
-            model_dir, m, len(model_dirs), overwrite=overwrite)
+            model_dir, all_models[model_dir]['roi_layers'], m,
+            len(model_dirs), overwrite=overwrite)
     #if 'pix2pix' in model_dir:
     #    generate_reconstructions(model_dir, overwrite)
     overwrite = RSA_fMRI(
-        model_dir, m, len(model_dirs), overwrite=overwrite)
+        model_dir, all_models[model_dir]['roi_layers'], m, len(model_dirs),
+        overwrite=overwrite)
     if overwrite:
         recompare_models = True
 from utils.fMRI_compare_models import compare_models

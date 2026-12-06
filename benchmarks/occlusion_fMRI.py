@@ -26,7 +26,6 @@ from plot_utils import export_legend, custom_defaults
 plt.rcParams.update(custom_defaults)
 
 from utils import insert_cycle, now
-from utils.model_specification import region_to_layer
 from utils.get_trained_model import (
     get_trained_model, get_model, load_params)
 from in_vivo.fMRI.utils import CFG as fMRI
@@ -35,6 +34,23 @@ from in_vivo.fMRI.utils import RSA_dataset, RSA, clustered_barplot, line_plot
 FMRI_DIR = '../data/in_vivo/fMRI'
 H_REGIONS = ['V1','V2','hV4','ventral_stream_sub_ret']
 REGIONS = ['V1', 'V2', 'V4', 'IT']
+
+
+def get_region_to_layer(roi_layers):
+
+    """ Converts a model's roi_layers (region: layer or list of layers) into
+    the region: layer dict used throughout this benchmark, which requires
+    exactly one layer for each region in REGIONS. Other regions are ignored.
+    """
+
+    region_to_layer = {}
+    for region in REGIONS:
+        assert region in roi_layers, f'roi_layers has no layer for {region}'
+        layers = roi_layers[region]
+        layers = [layers] if type(layers) is str else list(layers)
+        assert len(layers) == 1, f'{region} needs exactly one layer'
+        region_to_layer[region] = layers[0]
+    return region_to_layer
 
 # image directory
 image_dir = '../data/in_vivo/fMRI/exp1/stimuli/images'
@@ -85,7 +101,8 @@ def get_human_data(analysis_dir_fmri):
     return RSMs, nc
 
 
-def get_model_responses(model_dir, m=0, total_models=0, overwrite=False):
+def get_model_responses(model_dir, roi_layers, m=0, total_models=0,
+                        overwrite=False):
 
     model_info = model_dir.split('models/')[-1].split('/')
     architecture, identifier = model_info[:2]
@@ -105,7 +122,7 @@ def get_model_responses(model_dir, m=0, total_models=0, overwrite=False):
               f'model({m + 1}/{total_models} '
               f'{architecture}/{identifier}/{transfer_dir})')
 
-        layers = sorted(set(region_to_layer[architecture].values()))
+        layers = sorted(set(get_region_to_layer(roi_layers).values()))
         model = get_trained_model(model_dir, architecture, True, layers)
         transform = get_transform(architecture)
         responses = {}
@@ -180,11 +197,12 @@ def get_prednet_responses(model_dir, overwrite=False):
     return False
 
 
-def compare_layers_cycles(RSAs, architecture, analysis_dir):
+def compare_layers_cycles(RSAs, roi_layers, analysis_dir):
 
 
     # get useful cycle, layer information
-    layers = sorted(set(region_to_layer[architecture].values()))
+    region_to_layer = get_region_to_layer(roi_layers)
+    layers = sorted(set(region_to_layer.values()))
     cycles = {layer: set() for layer in layers}
     max_cycles = 1
     for key, RSA in RSAs.items():
@@ -367,7 +385,7 @@ def compare_layers_cycles(RSAs, architecture, analysis_dir):
 
         for region in REGIONS:
 
-            layer = region_to_layer[architecture][region]
+            layer = region_to_layer[region]
             keys = [key for key in RSAs if key.startswith(layer)]
             for key in keys:
                 if 'cyc' in key:
@@ -451,7 +469,7 @@ def compare_layers_cycles(RSAs, architecture, analysis_dir):
 
         x_pos = np.arange(len(REGIONS))
 
-        for l, (region, layer) in enumerate(region_to_layer[architecture].items()):
+        for l, (region, layer) in enumerate(region_to_layer.items()):
             num_cycles = len(cycles[layer])
 
             means, sems = [], []
@@ -516,7 +534,7 @@ def compare_layers_cycles(RSAs, architecture, analysis_dir):
         outpath = f'{analysis_dir}/human_likeness/{exp}_{task}_' \
                   f'{RSA_type}_{cond_set}_{level}.svg'
         df_last_cycle = pd.DataFrame()
-        for region, layer in region_to_layer[architecture].items():
+        for region, layer in region_to_layer.items():
             cycle = sorted(cycles[layer])[-1]
             temp = df[(df.region == region) &
                       (df.layer == layer) &
@@ -534,7 +552,7 @@ def compare_layers_cycles(RSAs, architecture, analysis_dir):
     model_df.to_csv(f'{analysis_dir}/human_likeness/human_likeness.csv')
 
 
-def RSA_fMRI(model_dir, m=0, total_models=0, overwrite=False):
+def RSA_fMRI(model_dir, roi_layers, m=0, total_models=0, overwrite=False):
 
     model_info = model_dir.split('models/')[-1].split('/')
     architecture, identifier = model_info[:2]
@@ -606,7 +624,7 @@ def RSA_fMRI(model_dir, m=0, total_models=0, overwrite=False):
             pkl.dump(RSAs, open(RSA_path, 'wb'))
 
             # perform analyses across layers and make plots
-            compare_layers_cycles(RSAs, architecture, analysis_dir)
+            compare_layers_cycles(RSAs, roi_layers, analysis_dir)
 
 
 
